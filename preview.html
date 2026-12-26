@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stack Face — LOKMAT APPLLP 9 Max</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 12px; background: #1a1a1c; color: #ddd; font: 14px system-ui, sans-serif; }
+  canvas { display: block; width: min(640px, calc(100vw - 24px), calc((100dvh - 84px) * 4 / 3)); height: auto; aspect-ratio: 4 / 3; background: #000; outline: 1px solid #343434; border-radius: 6px; touch-action: manipulation; }
+  .controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  button { font: inherit; color: #eee; background: #303033; border: 1px solid #58585d; border-radius: 8px; min-height: 40px; padding: 8px 14px; touch-action: manipulation; }
+  button:focus-visible { outline: 2px solid #ff7a1a; outline-offset: 2px; }
+</style>
+</head>
+<body>
+<canvas id="face" width="640" height="480" aria-label="640 by 480 landscape watch face preview"></canvas>
+<div class="controls">
+  <button id="layout" type="button">Stacked layout</button>
+  <button id="mode" type="button">24-hour time</button>
+</div>
+<script>
+const canvas = document.getElementById('face');
+const c = canvas.getContext('2d');
+const mode = document.getElementById('mode');
+const layout = document.getElementById('layout');
+const orange = '#ff7a1a', grey = '#969696';
+let h24 = false, battery = null, side = true;
+try { side = localStorage.getItem('lokmat-side-v2') !== '0'; } catch (e) {}
+const font = size => `bold ${size}px "Roboto Condensed", "Arial Narrow", "Liberation Sans Narrow", sans-serif`;
+if (navigator.getBattery) navigator.getBattery().then(b => {
+  const update = () => { battery = Math.round(b.level * 100); draw(); };
+  b.addEventListener('levelchange', update);
+  update();
+}).catch(() => {});
+function fit(value, maxWidth, maxHeight) {
+  c.font = font(100);
+  c.textAlign = 'left';
+  const m = c.measureText(value);
+  return 100 * Math.min(maxWidth / Math.max(1, m.width, m.actualBoundingBoxLeft + m.actualBoundingBoxRight),
+    maxHeight / Math.max(1, m.actualBoundingBoxAscent + m.actualBoundingBoxDescent));
+}
+function baseline(value, y) {
+  const m = c.measureText(value);
+  return y + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+}
+function centered(value, x, y, size, color) {
+  c.font = font(size);
+  c.textAlign = 'center';
+  c.fillStyle = color;
+  c.fillText(value, x, baseline(value, y));
+}
+function fitted(value, x, y, maxWidth, maxHeight, color) {
+  centered(value, x, y, fit(value, maxWidth, maxHeight), color);
+}
+function draw(now = new Date()) {
+  const w = canvas.width, h = canvas.height, inset = w * 0.065, aw = w - inset * 2;
+  c.fillStyle = '#000'; c.fillRect(0, 0, w, h);
+  const hour = h24 ? String(now.getHours()).padStart(2, '0') : String(now.getHours() % 12 || 12);
+  const minute = String(now.getMinutes()).padStart(2, '0');
+  const date = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).toUpperCase();
+  fitted(date, w/2, h*.115, aw, h*.085, grey);
+  if (side) {
+    const time = hour + ':' + minute;
+    const size = Math.min(fit('88:88', aw, h*.48), fit(time, aw, h*.48));
+    c.font = font(size);
+    c.textAlign = 'left';
+    let start = (w - c.measureText(time).width) / 2;
+    const y = baseline(time, h*.475);
+    for (const [part, color] of [[hour, '#fff'], [':', grey], [minute, orange]]) {
+      c.fillStyle = color;
+      c.fillText(part, start, y);
+      start += c.measureText(part).width;
+    }
+  } else {
+    const size = Math.min(fit('88', aw, h*.25), fit(hour, aw, h*.25), fit(minute, aw, h*.25));
+    centered(hour, w/2, h*.335, size, '#fff');
+    centered(minute, w/2, h*.625, size, orange);
+  }
+  const bh = Math.max(2, h*.023), y = h*.795;
+  c.fillStyle = '#2d2d2d'; c.beginPath(); c.roundRect(inset, y, aw, bh, bh/2); c.fill();
+  if (now.getSeconds() > 0) {
+    c.fillStyle = orange; c.beginPath(); c.roundRect(inset, y, aw * now.getSeconds()/59, bh, bh/2); c.fill();
+  }
+  fitted(battery === null ? 'BATTERY UNAVAILABLE' : `BATTERY ${battery}%`, w/2, h*.908, aw, h*.068, grey);
+}
+function syncButtons() {
+  layout.textContent = side ? 'Stacked layout' : 'Side-by-side layout';
+  mode.textContent = h24 ? '12-hour time' : '24-hour time';
+}
+function toggle() {
+  side = !side;
+  try { localStorage.setItem('lokmat-side-v2', side ? '1' : '0'); } catch (e) {}
+  syncButtons(); draw();
+}
+layout.onclick = toggle;
+canvas.onclick = toggle;
+mode.onclick = () => { h24 = !h24; syncButtons(); draw(); };
+syncButtons(); draw();
+setInterval(draw, 250);
+</script>
+</body>
+</html>
